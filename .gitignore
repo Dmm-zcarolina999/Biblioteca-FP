@@ -1,0 +1,11 @@
+/out/
+/target/
+/build/
+*.class
+*.log
+/data/
+.env
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
