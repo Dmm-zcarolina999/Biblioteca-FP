@@ -14,6 +14,24 @@ public class MultasTest {
         System.out.println("PASS: " + nombre);
     }
 
+    private static String mensajeAlPrestar(Biblioteca b, int id, String socio) {
+        try {
+            b.prestar(id, socio);
+            return "NO HUBO ERROR";
+        } catch (IllegalStateException ex) {
+            return ex.getMessage();
+        }
+    }
+
+    private static String mensajeAlCerrar(Runnable accion) {
+        try {
+            accion.run();
+            return "NO HUBO ERROR";
+        } catch (IllegalStateException ex) {
+            return ex.getMessage();
+        }
+    }
+
     public static void main(String[] args) {
         hoy = LocalDate.of(2027, 3, 1);
         Biblioteca b = new Biblioteca(() -> hoy);
@@ -37,6 +55,52 @@ public class MultasTest {
                 && diez.importe().compareTo(new java.math.BigDecimal("2.00")) == 0
                 && diez.estado() == Multa.Estado.PENDIENTE && diez.fechaPago() == null,
                 "La multa guarda socio, libro, días, importe, estado pendiente y sin fecha de pago");
+
+        // Bloqueo mientras la multa está pendiente.
+        comprobar(mensajeAlPrestar(b, libro.id(), "Ana").equals(
+                "No se puede prestar: el socio tiene una multa pendiente de 2,00 €, hay que pagarla antes de sacar más libros."),
+                "Prestar bloqueado con multa pendiente, con el mensaje del diseño");
+        comprobar(b.listar().get(0).disponible() && b.prestamoDe(libro.id()).isEmpty(),
+                "El préstamo bloqueado no cambia el libro");
+        comprobar(b.prestar(libro.id(), "Luis"), "Otro socio sin multas sí puede prestar");
+        hoy = LocalDate.of(2027, 3, 26);
+        b.devolver(libro.id());
+
+        // Pagar y volver a prestar.
+        comprobar(b.multasPendientes().containsKey(1), "La multa figura en la lista de pendientes con su número");
+        b.pagarMulta(1);
+        comprobar(b.multas().get(0).estado() == Multa.Estado.PAGADA
+                && b.multas().get(0).fechaPago().equals(LocalDate.of(2027, 3, 26)),
+                "Pagar cambia el estado y guarda la fecha de pago");
+        comprobar(b.multasPendientes().isEmpty(), "Una multa pagada ya no está pendiente");
+        comprobar(b.prestar(libro.id(), "Ana"), "Tras pagar, el socio puede prestar otra vez");
+        comprobar(mensajeAlCerrar(() -> b.pagarMulta(1)).equals("No existe una multa pendiente con ese número."),
+                "Pagar una multa ya cerrada se rechaza con el mensaje del diseño");
+
+        // 60 días tarde: se limita a 10,00 €.
+        hoy = LocalDate.of(2027, 4, 1);
+        b.devolver(libro.id());
+        Libro otro = b.agregar("Libro B", "Autor B");
+        hoy = LocalDate.of(2027, 5, 1);
+        b.prestar(otro.id(), "Marta");
+        hoy = LocalDate.of(2027, 5, 15).plusDays(60);
+        comprobar(b.registrarDevolucion(otro.id()).equals("Devolución registrada con retraso de 60 días. Multa de 10,00 €."),
+                "60 días tarde: el importe se limita a 10,00 € y no 12,00 €");
+        comprobar(b.multas().get(1).importe().compareTo(new java.math.BigDecimal("10.00")) == 0,
+                "El importe guardado es el máximo de 10,00 €");
+
+        // Anular.
+        comprobar(mensajeAlPrestar(b, otro.id(), "marta").equals(
+                "No se puede prestar: el socio tiene una multa pendiente de 10,00 €, hay que pagarla antes de sacar más libros."),
+                "El bloqueo no depende de mayúsculas en el nombre");
+        b.anularMulta(2);
+        comprobar(b.multas().get(1).estado() == Multa.Estado.ANULADA
+                && b.multas().get(1).fechaPago().equals(hoy),
+                "Anular deja la multa registrada como anulada con su fecha");
+        comprobar(b.prestar(otro.id(), "Marta"), "Tras anular, el socio puede prestar otra vez");
+        comprobar(mensajeAlCerrar(() -> b.anularMulta(2)).equals("No existe una multa pendiente con ese número.")
+                && mensajeAlCerrar(() -> b.pagarMulta(99)).equals("No existe una multa pendiente con ese número."),
+                "Multa ya cerrada o inexistente se rechaza con el mensaje del diseño");
 
         System.out.println(pruebas + " pruebas superadas.");
     }
