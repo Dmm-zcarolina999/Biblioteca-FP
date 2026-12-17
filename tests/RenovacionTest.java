@@ -13,6 +13,15 @@ public class RenovacionTest {
         System.out.println("PASS: " + nombre);
     }
 
+    private static String mensajeDeError(Biblioteca b, int id) {
+        try {
+            b.renovar(id);
+            return "NO HUBO ERROR";
+        } catch (IllegalStateException ex) {
+            return ex.getMessage();
+        }
+    }
+
     public static void main(String[] args) {
         hoy = LocalDate.of(2027, 2, 15);
         Biblioteca b = new Biblioteca(() -> hoy);
@@ -32,6 +41,35 @@ public class RenovacionTest {
         comprobar(segunda.equals(LocalDate.of(2027, 3, 29)), "Segunda renovación: vence el 29/03");
 
         comprobar(b.prestamoDe(libro.id()).get().renovaciones() == 2, "Se guarda el número de renovaciones");
+
+        hoy = LocalDate.of(2027, 3, 20);
+        comprobar(mensajeDeError(b, libro.id()).equals(
+                "No se puede renovar: se ha alcanzado el máximo de 2 renovaciones."),
+                "Tercera renovación rechazada con el mensaje del diseño");
+        comprobar(b.prestamoDe(libro.id()).get().fechaVencimiento().equals(LocalDate.of(2027, 3, 29)),
+                "La renovación rechazada no cambia el vencimiento");
+
+        hoy = LocalDate.of(2027, 3, 30);
+        comprobar(mensajeDeError(b, libro.id()).equals(
+                "No se puede renovar: el préstamo tiene retraso, hay que devolver el libro."),
+                "Préstamo con retraso rechazado con el mensaje del diseño");
+
+        hoy = LocalDate.of(2027, 2, 15);
+        Libro otro = b.agregar("Libro B", "Autor B");
+        b.prestar(otro.id(), "Luis");
+        hoy = LocalDate.of(2027, 3, 2);
+        comprobar(mensajeDeError(b, otro.id()).equals(
+                "No se puede renovar: el préstamo tiene retraso, hay que devolver el libro."),
+                "Retraso sin renovaciones previas también se rechaza");
+
+        Libro libre = b.agregar("Libro C", "Autor C");
+        comprobar(mensajeDeError(b, libre.id()).equals(
+                "No se puede renovar: el libro no tiene un préstamo activo."),
+                "Libro sin préstamo rechazado con el mensaje del diseño");
+
+        hoy = LocalDate.of(2027, 4, 1);
+        b.devolver(libro.id());
+        comprobar(b.prestamoDe(libro.id()).isEmpty(), "Al devolver se descartan los datos del préstamo");
 
         System.out.println(pruebas + " pruebas superadas.");
     }
