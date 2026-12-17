@@ -63,6 +63,29 @@ public class Biblioteca {
         return Optional.ofNullable(prestamos.get(id));
     }
 
+    /**
+     * Renueva el préstamo de un libro y devuelve la nueva fecha de vencimiento.
+     * Lanza IllegalStateException con el mensaje del diseño si no se puede renovar.
+     */
+    public LocalDate renovar(int id) {
+        Prestamo prestamo = prestamos.get(id);
+        if (prestamo == null) {
+            throw new IllegalStateException("No se puede renovar: el libro no tiene un préstamo activo.");
+        }
+        if (reloj.get().isAfter(prestamo.fechaVencimiento())) {
+            throw new IllegalStateException("No se puede renovar: el préstamo tiene retraso, hay que devolver el libro.");
+        }
+        if (prestamo.renovaciones() >= Prestamo.MAX_RENOVACIONES) {
+            throw new IllegalStateException("No se puede renovar: se ha alcanzado el máximo de "
+                    + Prestamo.MAX_RENOVACIONES + " renovaciones.");
+        }
+        Prestamo renovado = new Prestamo(prestamo.fechaPrestamo(),
+                prestamo.fechaVencimiento().plusDays(Prestamo.DIAS_RENOVACION),
+                prestamo.renovaciones() + 1);
+        prestamos.put(id, renovado);
+        return renovado.fechaVencimiento();
+    }
+
     private static String validar(String texto) {
         if (texto == null || texto.isBlank()) {
             throw new IllegalArgumentException("El texto no puede estar vacío.");
