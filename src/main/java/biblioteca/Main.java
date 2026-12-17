@@ -6,6 +6,9 @@ import java.util.Scanner;
 /** Interfaz de consola. */
 public class Main {
     private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    /** Clave del bibliotecario: se toma de BIBLIOTECARIO_CLAVE o, si no existe, es "bibliotecario". */
+    private static final String CLAVE_BIBLIOTECARIO =
+            System.getenv().getOrDefault("BIBLIOTECARIO_CLAVE", "bibliotecario");
 
     public static void main(String[] args) {
         Biblioteca biblioteca = new Biblioteca();
@@ -13,8 +16,8 @@ public class Main {
         biblioteca.agregar("La metamorfosis", "Franz Kafka");
         try (Scanner entrada = new Scanner(System.in)) {
             while (true) {
-                System.out.println("\n=== Biblioteca-FP v1.0 ===");
-                System.out.println("1. Listar libros\n2. Añadir libro\n3. Prestar libro\n4. Devolver libro\n5. Eliminar libro\n6. Renovar préstamo\n0. Salir");
+                System.out.println("\n=== Biblioteca-FP v1.2 ===");
+                System.out.println("1. Listar libros\n2. Añadir libro\n3. Prestar libro\n4. Devolver libro\n5. Eliminar libro\n6. Renovar préstamo\n7. Gestionar multas (bibliotecario)\n0. Salir");
                 System.out.print("Opción: ");
                 if (!entrada.hasNextLine()) return;
                 String opcion = entrada.nextLine().strip();
@@ -43,7 +46,7 @@ public class Main {
                         }
                         case "4" -> {
                             int id = Integer.parseInt(leer(entrada, "ID: "));
-                            System.out.println(biblioteca.devolver(id) ? "Devolución registrada." : "Libro inexistente o no prestado.");
+                            System.out.println(biblioteca.registrarDevolucion(id));
                         }
                         case "5" -> {
                             int id = Integer.parseInt(leer(entrada, "ID: "));
@@ -54,6 +57,7 @@ public class Main {
                             System.out.println("Préstamo renovado. Nueva fecha de vencimiento: "
                                     + biblioteca.renovar(id).format(FECHA) + ".");
                         }
+                        case "7" -> gestionarMultas(biblioteca, entrada);
                         case "0" -> { System.out.println("Hasta pronto."); return; }
                         default -> System.out.println("Opción no válida.");
                     }
@@ -65,6 +69,31 @@ public class Main {
                     return;
                 }
             }
+        }
+    }
+
+    private static void gestionarMultas(Biblioteca biblioteca, Scanner entrada) {
+        if (!CLAVE_BIBLIOTECARIO.equals(leer(entrada, "Clave de bibliotecario: "))) {
+            System.out.println("Acceso denegado: solo el bibliotecario puede gestionar multas.");
+            return;
+        }
+        var pendientes = biblioteca.multasPendientes();
+        if (pendientes.isEmpty()) {
+            System.out.println("No hay multas pendientes.");
+            return;
+        }
+        pendientes.forEach((numero, m) -> System.out.printf("%d | %s | libro %d | %d días | %s €%n",
+                numero, m.socio(), m.idLibro(), m.diasRetraso(), m.importeTexto()));
+        int numero = Integer.parseInt(leer(entrada, "Número de multa: "));
+        String accion = leer(entrada, "Acción (P = pagar, A = anular): ").strip();
+        if (accion.equalsIgnoreCase("P")) {
+            biblioteca.pagarMulta(numero);
+            System.out.println("Multa pagada.");
+        } else if (accion.equalsIgnoreCase("A")) {
+            biblioteca.anularMulta(numero);
+            System.out.println("Multa anulada.");
+        } else {
+            System.out.println("Acción no válida.");
         }
     }
 
