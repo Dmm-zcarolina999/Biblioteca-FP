@@ -36,3 +36,35 @@ Cada multa guarda:
 | `importe` | `BigDecimal` | Importe ya limitado al máximo |
 | `estado` | `PENDIENTE`, `PAGADA` o `ANULADA` | Situación de la multa |
 | `fechaPago` | `LocalDate` | Día en que se pagó o se anuló, vacío mientras esté pendiente |
+
+## Ejemplo de importes
+
+| Días de retraso | Cálculo | Importe de la multa |
+|-----------------|---------|---------------------|
+| 0 | Devuelto a tiempo | Sin multa |
+| 1 | 1 x 0,20 € | 0,20 € |
+| 10 | 10 x 0,20 € | 2,00 € |
+| 50 | 50 x 0,20 € = 10,00 € | 10,00 € |
+| 60 | 60 x 0,20 € = 12,00 €, se limita al máximo | 10,00 € |
+
+## Cómo se marca una multa como pagada o anulada
+
+1. El bibliotecario elige en el menú la opción de multas y ve la lista de multas pendientes con su número.
+2. Elige el número de la multa y la acción: pagar o anular.
+3. La multa cambia de estado y se guarda la fecha en `fechaPago`.
+4. Si el socio no tiene más multas pendientes, desde ese momento puede volver a sacar libros.
+
+## Mensajes
+
+El texto es exactamente este y las pruebas de #6 lo comprueban palabra por palabra.
+
+| Caso | Mensaje |
+|------|---------|
+| Socio con multa pendiente intenta sacar un libro | `No se puede prestar: el socio tiene una multa pendiente de X,XX €, hay que pagarla antes de sacar más libros.` |
+| Libro devuelto con retraso | `Devolución registrada con retraso de N días. Multa de X,XX €.` |
+| Libro devuelto a tiempo | `Devolución registrada.` |
+| Multa pagada | `Multa pagada.` |
+| Multa anulada | `Multa anulada.` |
+| Número de multa que no existe o ya cerrada | `No existe una multa pendiente con ese número.` |
+
+`X,XX` es el importe con dos decimales y coma, y `N` es el número de días de retraso.
