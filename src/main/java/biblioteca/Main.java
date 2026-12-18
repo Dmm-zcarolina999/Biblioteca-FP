@@ -16,8 +16,8 @@ public class Main {
         biblioteca.agregar("La metamorfosis", "Franz Kafka");
         try (Scanner entrada = new Scanner(System.in)) {
             while (true) {
-                System.out.println("\n=== Biblioteca-FP v1.2 ===");
-                System.out.println("1. Listar libros\n2. Añadir libro\n3. Prestar libro\n4. Devolver libro\n5. Eliminar libro\n6. Renovar préstamo\n7. Gestionar multas (bibliotecario)\n0. Salir");
+                System.out.println("\n=== Biblioteca-FP v1.3 ===");
+                System.out.println("1. Listar libros\n2. Añadir libro\n3. Prestar libro\n4. Devolver libro\n5. Eliminar libro\n6. Renovar préstamo\n7. Gestionar multas (bibliotecario)\n8. Registrar socio con email (bibliotecario)\n9. Activar o desactivar avisos de un socio (bibliotecario)\n10. Revisar avisos del día (bibliotecario)\n0. Salir");
                 System.out.print("Opción: ");
                 if (!entrada.hasNextLine()) return;
                 String opcion = entrada.nextLine().strip();
@@ -58,6 +58,9 @@ public class Main {
                                     + biblioteca.renovar(id).format(FECHA) + ".");
                         }
                         case "7" -> gestionarMultas(biblioteca, entrada);
+                        case "8" -> registrarSocio(biblioteca, entrada);
+                        case "9" -> gestionarAvisos(biblioteca, entrada);
+                        case "10" -> revisarAvisos(biblioteca, entrada);
                         case "0" -> { System.out.println("Hasta pronto."); return; }
                         default -> System.out.println("Opción no válida.");
                     }
@@ -73,10 +76,7 @@ public class Main {
     }
 
     private static void gestionarMultas(Biblioteca biblioteca, Scanner entrada) {
-        if (!CLAVE_BIBLIOTECARIO.equals(leer(entrada, "Clave de bibliotecario: "))) {
-            System.out.println("Acceso denegado: solo el bibliotecario puede gestionar multas.");
-            return;
-        }
+        if (!esBibliotecario(entrada, "gestionar multas")) return;
         var pendientes = biblioteca.multasPendientes();
         if (pendientes.isEmpty()) {
             System.out.println("No hay multas pendientes.");
@@ -95,6 +95,39 @@ public class Main {
         } else {
             System.out.println("Acción no válida.");
         }
+    }
+
+    private static void registrarSocio(Biblioteca biblioteca, Scanner entrada) {
+        if (!esBibliotecario(entrada, "gestionar los avisos")) return;
+        String nombre = leer(entrada, "Nombre del socio: ");
+        String email = leer(entrada, "Email: ");
+        Socio socio = biblioteca.registrarSocio(nombre, email);
+        System.out.println("Socio registrado: " + socio.nombre() + " (" + socio.email() + ").");
+    }
+
+    private static void gestionarAvisos(Biblioteca biblioteca, Scanner entrada) {
+        if (!esBibliotecario(entrada, "gestionar los avisos")) return;
+        String nombre = leer(entrada, "Nombre del socio: ");
+        String accion = leer(entrada, "Acción (A = activar avisos, D = desactivar avisos): ").strip();
+        if (accion.equalsIgnoreCase("A")) {
+            System.out.println(biblioteca.activarAvisos(nombre));
+        } else if (accion.equalsIgnoreCase("D")) {
+            System.out.println(biblioteca.desactivarAvisos(nombre));
+        } else {
+            System.out.println("Acción no válida.");
+        }
+    }
+
+    private static void revisarAvisos(Biblioteca biblioteca, Scanner entrada) {
+        if (!esBibliotecario(entrada, "gestionar los avisos")) return;
+        biblioteca.enviarAvisos().forEach(System.out::println);
+    }
+
+    /** Pide la clave del bibliotecario. Si no coincide, escribe el rechazo y devuelve false. */
+    private static boolean esBibliotecario(Scanner entrada, String accion) {
+        if (CLAVE_BIBLIOTECARIO.equals(leer(entrada, "Clave de bibliotecario: "))) return true;
+        System.out.println("Acceso denegado: solo el bibliotecario puede " + accion + ".");
+        return false;
     }
 
     private static String leer(Scanner entrada, String mensaje) {
