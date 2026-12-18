@@ -126,6 +126,135 @@ public class NotificacionesTest {
                         && b.avisos().stream().filter(a -> a.idLibro() == carla && a.fechaVencimiento().equals(fecha(24, 3))).count() == 3,
                 "Carla tiene 4 avisos: 1 con el vencimiento antiguo y 3 con el nuevo");
 
+        // Un solo envío por préstamo, tipo y fecha de vencimiento.
+        hoy = fecha(24, 2);
+        Biblioteca u = new Biblioteca(() -> hoy);
+        u.registrarSocio("Ana", "ana@correo.es");
+        int idU = u.agregar("Libro U", "Autor").id();
+        u.prestar(idU, "Ana");
+        comprobar(revisar(u, 8, 3).equals(antes("ana@correo.es", "Ana", "Libro U", "10/03/2027")),
+                "Primera revisión del 08/03: sale el aviso previo");
+        comprobar(revisar(u, 8, 3).equals(SIN_AVISOS) && u.avisos().size() == 1,
+                "Revisar otra vez el mismo día no repite el aviso ni crea otro registro");
+        comprobar(u.enviarAvisos().equals(SIN_AVISOS) && u.avisos().size() == 1,
+                "La revisión con el reloj tampoco repite el aviso del mismo día");
+
+        // Fallo de envío: un único reintento al día siguiente y después FALLIDO.
+        EnvioEmail canal = (email, asunto, cuerpo) -> {
+            if (fallar) throw new IOException("sin conexión");
+        };
+        hoy = fecha(24, 2);
+        fallar = true;
+        Biblioteca f = new Biblioteca(() -> hoy, canal);
+        f.registrarSocio("Ana", "ana@correo.es");
+        int idF = f.agregar("Libro F", "Autor").id();
+        f.prestar(idF, "Ana");
+        comprobar(revisar(f, 8, 3).equals(List.of("[EMAIL 09:00] Error al enviar el aviso a ana@correo.es. Se reintentará mañana.")),
+                "08/03: si falla el envío sale el mensaje de error del diseño");
+        comprobar(f.avisos().size() == 1 && f.avisos().get(0).estado() == Aviso.Estado.ERROR
+                        && f.avisos().get(0).fechaEnvio().equals(fecha(8, 3))
+                        && f.avisos().get(0).tipo() == Aviso.Tipo.ANTES
+                        && f.avisos().get(0).fechaVencimiento().equals(fecha(10, 3)),
+                "El aviso fallido se guarda con estado ERROR, tipo, vencimiento y fecha del intento");
+        comprobar(revisar(f, 8, 3).equals(SIN_AVISOS) && f.avisos().get(0).estado() == Aviso.Estado.ERROR,
+                "El reintento no se hace el mismo día, solo al día siguiente");
+        comprobar(revisar(f, 9, 3).equals(List.of("[EMAIL 09:00] Error al reenviar el aviso a ana@correo.es. No se volverá a intentar.")),
+                "09/03: si falla también el reintento sale el mensaje del diseño");
+        comprobar(f.avisos().size() == 1 && f.avisos().get(0).estado() == Aviso.Estado.FALLIDO
+                        && f.avisos().get(0).fechaEnvio().equals(fecha(9, 3)),
+                "Tras el segundo fallo el aviso queda FALLIDO con la fecha del reintento");
+        fallar = false;
+        comprobar(revisar(f, 10, 3).equals(delDia("ana@correo.es", "Ana", "Libro F", "10/03/2027"))
+                        && f.avisos().get(0).estado() == Aviso.Estado.FALLIDO && f.avisos().size() == 2,
+                "Un aviso FALLIDO no se vuelve a intentar y el aviso del día sale con normalidad");
+
+        // Fallo y reintento correcto: se reenvía con el mismo texto.
+        hoy = fecha(24, 2);
+        fallar = true;
+        Biblioteca r = new Biblioteca(() -> hoy, canal);
+        r.registrarSocio("Ana", "ana@correo.es");
+        int idR = r.agregar("Libro R", "Autor").id();
+        r.prestar(idR, "Ana");
+        revisar(r, 8, 3);
+        fallar = false;
+        comprobar(revisar(r, 9, 3).equals(antes("ana@correo.es", "Ana", "Libro R", "10/03/2027")),
+                "09/03: el reintento correcto envía el mismo texto del aviso previo");
+        comprobar(r.avisos().size() == 1 && r.avisos().get(0).estado() == Aviso.Estado.ENVIADO
+                        && r.avisos().get(0).fechaEnvio().equals(fecha(9, 3)),
+                "Tras el reintento correcto el aviso pasa a ENVIADO");
+        comprobar(revisar(r, 10, 3).equals(delDia("ana@correo.es", "Ana", "Libro R", "10/03/2027")),
+                "El aviso del día del 10/03 se envía con normalidad");
+
+        // Un reintento pendiente se cancela si el libro se devuelve o se renueva antes.
+        hoy = fecha(24, 2);
+        fallar = true;
+        Biblioteca c = new Biblioteca(() -> hoy, canal);
+        c.registrarSocio("Ana", "ana@correo.es");
+        c.registrarSocio("Beto", "beto@correo.es");
+        int idDevuelto = c.agregar("Libro devuelto", "Autor").id();
+        int idRenovado = c.agregar("Libro renovado", "Autor").id();
+        c.prestar(idDevuelto, "Ana");
+        c.prestar(idRenovado, "Beto");
+        revisar(c, 8, 3);
+        fallar = false;
+        hoy = fecha(9, 3);
+        c.devolver(idDevuelto);
+        c.renovar(idRenovado);
+        comprobar(revisar(c, 9, 3).equals(SIN_AVISOS) && c.avisos().isEmpty(),
+                "09/03: devolver o renovar cancela el reintento pendiente");
+
+        // Socio con avisos desactivados.
+        hoy = fecha(24, 2);
+        Biblioteca d = new Biblioteca(() -> hoy);
+        d.registrarSocio("Ana", "ana@correo.es");
+        int idD = d.agregar("Libro D", "Autor").id();
+        d.prestar(idD, "Ana");
+        comprobar(d.desactivarAvisos("Ana").equals("Avisos desactivados para Ana."),
+                "Desactivar los avisos devuelve el mensaje del diseño");
+        comprobar(revisar(d, 8, 3).equals(SIN_AVISOS) && revisar(d, 10, 3).equals(SIN_AVISOS)
+                        && revisar(d, 11, 3).equals(SIN_AVISOS) && d.avisos().isEmpty(),
+                "Con los avisos desactivados no sale ni se guarda ningún aviso");
+        comprobar(d.activarAvisos("Ana").equals("Avisos activados para Ana."),
+                "Activar los avisos devuelve el mensaje del diseño");
+        comprobar(revisar(d, 11, 3).equals(retraso("ana@correo.es", "Ana", "Libro D", "10/03/2027")),
+                "Al activarlos de nuevo vuelven los avisos que toquen ese día");
+
+        hoy = fecha(24, 2);
+        Biblioteca p = new Biblioteca(() -> hoy);
+        p.registrarSocio("Ana", "ana@correo.es");
+        int idP = p.agregar("Libro P", "Autor").id();
+        p.prestar(idP, "Ana");
+        revisar(p, 8, 3);
+        p.desactivarAvisos("Ana");
+        comprobar(revisar(p, 10, 3).equals(SIN_AVISOS) && p.avisos().size() == 1,
+                "Desactivar los avisos cancela también los previstos para los días siguientes");
+
+        // Socios sin registrar o sin avisos que cumplan las condiciones.
+        hoy = fecha(24, 2);
+        Biblioteca n = new Biblioteca(() -> hoy);
+        int idN = n.agregar("Libro N", "Autor").id();
+        n.prestar(idN, "Persona sin registrar");
+        comprobar(revisar(n, 8, 3).equals(SIN_AVISOS) && n.avisos().isEmpty(),
+                "Un prestatario que no es socio registrado no recibe avisos");
+
+        // Nombre de socio sin distinguir mayúsculas.
+        hoy = fecha(24, 2);
+        Biblioteca m = new Biblioteca(() -> hoy);
+        m.registrarSocio("Ana", "ana@correo.es");
+        int idM = m.agregar("Libro M", "Autor").id();
+        m.prestar(idM, "ANA");
+        comprobar(m.socio("aNa").isPresent() && m.socio("aNa").get().nombre().equals("Ana"),
+                "El socio se encuentra con cualquier combinación de mayúsculas");
+        comprobar(revisar(m, 8, 3).equals(antes("ana@correo.es", "Ana", "Libro M", "10/03/2027")),
+                "Prestar a \"ANA\" avisa al socio registrado como \"Ana\" y lo saluda con su nombre");
+        comprobar(m.desactivarAvisos("aNA").equals("Avisos desactivados para Ana.")
+                        && !m.socio("ana").get().avisosActivados(),
+                "Desactivar los avisos con otras mayúsculas afecta al mismo socio");
+        m.registrarSocio("ANA", "nuevo@correo.es");
+        comprobar(m.socios().size() == 1 && m.socio("Ana").get().email().equals("nuevo@correo.es")
+                        && m.socio("Ana").get().nombre().equals("Ana") && !m.socio("Ana").get().avisosActivados(),
+                "Registrar otra vez con otras mayúsculas actualiza el email y conserva el nombre y los avisos desactivados");
+
         System.out.println(pruebas + " pruebas superadas.");
     }
 }
